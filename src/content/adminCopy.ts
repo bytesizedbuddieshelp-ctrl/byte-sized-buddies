@@ -965,6 +965,23 @@ export const adminCopy = {
     wentWellLabel: 'Went well',
     toChangeLabel: 'To change',
     nextStepLabel: 'Next step',
+    pdf: 'Download as PDF',
+    pdfDone: 'PDF downloaded. Keep it private.',
+    pdfError: "We couldn't make the PDF. Please try again.",
+    pdfFile: {
+      header: 'Byte-Sized Buddies · Visit log',
+      lesson: 'Lesson',
+      noLesson: 'No lesson chosen',
+      learners: 'Learners',
+      time: 'Time spent there',
+      notWritten: 'Not written down',
+      wentWell: 'What went well',
+      toChange: 'What to change next time',
+      nextStep: 'Next step',
+      empty: 'Nothing written.',
+      footer: 'Private visit record. No resident names or personal details.',
+      page: (n: number, total: number) => `Page ${n} of ${total}`,
+    },
   },
 } as const;
 

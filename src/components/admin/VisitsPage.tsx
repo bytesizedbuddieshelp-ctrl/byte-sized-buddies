@@ -7,6 +7,7 @@ import { Field } from '../forms/Field';
 import { Icon } from '../forms/Icon';
 import { adminCopy as a } from '../../content/adminCopy';
 import { saveBlob } from '../../lib/lessonAdmin';
+import { visitPdfName, visitToPdf } from '../../lib/visitPdf';
 import { formatMinutes, hoursNumber, limits, loadVisits, newVisitId, saveVisits, validateVisit, visitStats, visitsToCsv, MAX_VISITS, type Visit, type VisitErrors, type VisitInput } from '../../lib/visitLog';
 
 const t = a.visits;
@@ -112,6 +113,17 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
   function exportCsv() {
     saveBlob(`byte-sized-buddies-visits-${today()}.csv`, visitsToCsv(visits ?? []), 'text/csv');
     setOk(t.exportDone);
+  }
+
+  function exportPdf(v: Visit) {
+    setOk('');
+    setProblem('');
+    try {
+      saveBlob(visitPdfName(v), visitToPdf(v), 'application/pdf');
+      setOk(t.pdfDone);
+    } catch {
+      setProblem(t.pdfError);
+    }
   }
 
   if (failed) return <p class="admin-message is-error" role="alert">{t.loadError}</p>;
@@ -306,6 +318,9 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
                   </p>
                 )}
                 <div class="button-row">
+                  <button type="button" class="button button-secondary" onClick={() => exportPdf(v)}>
+                    <Icon name="download" size={24} /> {t.pdf}
+                  </button>
                   <button type="button" class="button button-secondary" onClick={() => edit(v)}>
                     {t.edit}
                   </button>
