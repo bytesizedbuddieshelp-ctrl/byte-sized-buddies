@@ -11,6 +11,7 @@ const t = a.remote;
 const STALE_MS = 13_000; // the presenter sends a message every 5 seconds
 
 export default function RemotePage() {
+  codeFromLink();
   return (
     <AdminShell current="remote" title={t.title} bare>
       {(supabase) => <Remote supabase={supabase} />}
@@ -32,6 +33,15 @@ function remember(code: string | null) {
   } catch {
     /* private browsing: the code just is not remembered */
   }
+}
+
+// The presenter's square code opens /admin/remote#ABCD. Save that code before the sign-in check,
+// so it is still there if the phone has to sign in first. Then tidy the address bar.
+function codeFromLink() {
+  const code = normalizeCode(decodeURIComponent(window.location.hash.slice(1)));
+  if (!code) return;
+  remember(code);
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 
 function Remote({ supabase }: { supabase: SupabaseClient }) {

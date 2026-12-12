@@ -557,6 +557,24 @@
   color: var(--brick);
 }
 
+.remote-qr {
+  margin: var(--space-4) 0 0;
+}
+.remote-qr svg {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-sm);
+}
+.remote-qr-paper {
+  fill: var(--paper);
+}
+.remote-qr-ink {
+  fill: var(--ink);
+}
+
 .remote-code {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);

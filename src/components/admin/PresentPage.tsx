@@ -22,6 +22,7 @@ import {
   type RemoteState,
 } from '../../lib/remote';
 import { linkWords, openRemote, type LinkStatus, type RemoteLink } from '../../lib/remoteChannel';
+import { makeQr, qrPath } from '../../lib/qr';
 
 const t = a.present;
 
@@ -484,6 +485,7 @@ function Controls({ supabase, lesson }: { supabase: SupabaseClient; lesson: Less
               </p>
               <p role="status">{linkWords[link]}</p>
               <p class="caption">{link === 'denied' ? t.remoteOffline : t.remoteHelp}</p>
+              {link !== 'denied' && <RemoteQr code={code} />}
             </section>
           </aside>
         </div>
@@ -512,5 +514,31 @@ function Controls({ supabase, lesson }: { supabase: SupabaseClient; lesson: Less
       </div>
       <PrintSlides slides={slides} lessonName={lesson.title} imageUrl={imageUrl} />
     </div>
+  );
+}
+
+// A square code the phone camera scans. It opens /admin/remote with the code after the #,
+// so the phone connects without typing. The part after # never leaves the phone.
+function RemoteQr({ code }: { code: string }) {
+  const { path, box, local } = useMemo(() => {
+    const url = `${window.location.origin}/admin/remote#${code}`;
+    const grid = makeQr(url);
+    const border = 4;
+    const host = window.location.hostname;
+    return {
+      path: qrPath(grid, border),
+      box: grid.length + border * 2,
+      local: host === 'localhost' || host === '127.0.0.1' || host === '[::1]',
+    };
+  }, [code]);
+  return (
+    <figure class="remote-qr">
+      <figcaption class="label">{t.remoteScan}</figcaption>
+      <svg viewBox={`0 0 ${box} ${box}`} role="img" aria-label={t.remoteScanAlt(code)} shape-rendering="crispEdges">
+        <rect width={box} height={box} class="remote-qr-paper" />
+        <path d={path} class="remote-qr-ink" />
+      </svg>
+      <p class="caption">{local ? t.remoteScanLocal : t.remoteScanHelp}</p>
+    </figure>
   );
 }
