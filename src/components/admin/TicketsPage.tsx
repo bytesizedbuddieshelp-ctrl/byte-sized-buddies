@@ -7,6 +7,7 @@ import { Icon } from '../forms/Icon';
 import { adminCopy as a, formatWhen } from '../../content/adminCopy';
 import { renderMarkdown } from '../../lib/markdown';
 import { parseYouTubeId } from '../../lib/youtube';
+import { blankOwnTicket, devices, urgencies, validateOwnTicket, type OwnTicketErrors, type OwnTicketInput } from '../../lib/ownTicket';
 
 type Status = 'new' | 'in_progress' | 'answered' | 'closed';
 const statuses: Status[] = ['new', 'in_progress', 'answered', 'closed'];
@@ -52,6 +53,7 @@ function Tickets({ supabase }: { supabase: SupabaseClient }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
 
@@ -79,9 +81,23 @@ function Tickets({ supabase }: { supabase: SupabaseClient }) {
 
   // Wide screens show the list and the open ticket side by side. Phones show one at a time.
   return (
-    <div class={`master-detail${openId ? ' has-open' : ''}`}>
+    <div class={`master-detail${openId || creating ? ' has-open' : ''}`}>
       <div class="md-list">
       <Notices ok={isError ? '' : message} problem={isError ? message : ''} />
+      <div class="button-row">
+        <button
+          type="button"
+          class="button button-primary"
+          aria-pressed={creating}
+          onClick={() => {
+            setOpenId(null);
+            setCreating(true);
+            say('');
+          }}
+        >
+          <Icon name="pen" size={24} /> {t.newTicket}
+        </button>
+      </div>
       <fieldset class="chips">
         <legend>{t.filterLabel}</legend>
         {statuses.map((s) => (
@@ -102,7 +118,10 @@ function Tickets({ supabase }: { supabase: SupabaseClient }) {
         <ul class="admin-list">
           {rows.map((row) => (
             <li key={row.id}>
-              <button type="button" class="admin-row" aria-current={row.id === openId ? 'true' : undefined} onClick={() => setOpenId(row.id)}>
+              <button type="button" class="admin-row" aria-current={row.id === openId ? 'true' : undefined} onClick={() => {
+                  setCreating(false);
+                  setOpenId(row.id);
+                }}>
                 <strong>{row.requester_name}</strong>
                 <span class="meta">
                   {row.facility || a.words.noFacility} · {a.words.urgency[row.urgency]} ·{' '}
@@ -116,7 +135,19 @@ function Tickets({ supabase }: { supabase: SupabaseClient }) {
       )}
       </div>
       <div class="md-detail">
-        {openId ? (
+        {creating ? (
+          <NewTicket
+            supabase={supabase}
+            onCancel={() => setCreating(false)}
+            onCreated={(id) => {
+              setCreating(false);
+              setOpenId(id);
+              say(t.created);
+              if (filter === 'new') loadList().catch(() => setLoadFailed(true));
+              else setFilter('new');
+            }}
+          />
+        ) : openId ? (
           <TicketDetail
             key={openId}
             supabase={supabase}
@@ -431,6 +462,110 @@ function TicketDetail({
       >
         <p>{t.confirmDeleteText}</p>
       </ConfirmDialog>
+    </div>
+  );
+}
+
+function NewTicket({ supabase, onCancel, onCreated }: { supabase: SupabaseClient; onCancel: () => void; onCreated: (id: string) => void }) {
+  const f = t.newFields;
+  const [form, setForm] = useState<OwnTicketInput>(blankOwnTicket());
+  const [errors, setErrors] = useState<OwnTicketErrors>({});
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const set = (key: keyof OwnTicketInput) => (e: Event) => setForm((old) => ({ ...old, [key]: (e.currentTarget as HTMLInputElement).value }));
+
+  useEffect(() => {
+    document.getElementById('new-name')?.focus();
+  }, []);
+
+  async function submit(e: Event) {
+    e.preventDefault();
+    setProblem('');
+    const checked = validateOwnTicket(form);
+    setErrors(checked.errors);
+    if (!checked.row) {
+      document.getElementById('new-problems')?.focus();
+      return;
+    }
+    setBusy(true);
+    const { data, error } = await supabase.from('tickets').insert(checked.row).select('id').single();
+    setBusy(false);
+    if (error || !data) return setProblem(t.saveError);
+    onCreated((data as { id: string }).id);
+  }
+
+  const problems = Object.values(errors);
+  const errorProps = (key: keyof OwnTicketErrors) => (errors[key] ? { 'aria-invalid': 'true' as const, 'aria-describedby': `new-${key}-error` } : {});
+  const errorLine = (key: keyof OwnTicketErrors) =>
+    errors[key] && (
+      <p id={`new-${key}-error`} class="field-error">
+        <Icon name="alert" size={24} />
+        <span>{errors[key]}</span>
+      </p>
+    );
+
+  return (
+    <div>
+      <button type="button" class="button button-secondary" onClick={onCancel}>
+        <Icon name="arrow-left" size={24} /> {t.back}
+      </button>
+      <h2>{t.newHeading}</h2>
+      <p>{t.newIntro}</p>
+      <Notices ok="" problem={problem} />
+      {problems.length > 0 && (
+        <div id="new-problems" role="alert" tabIndex={-1} class="admin-message is-error">
+          <p>{t.problems}</p>
+          <ul class="problem-list">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <form onSubmit={submit} noValidate class="admin-box">
+        <div class="field">
+          <label class="field-label" for="new-name">{f.name}</label>
+          <p class="field-helper" id="new-name-help">{f.nameHelp}</p>
+          <input id="new-name" class="field-control" type="text" maxLength={80} value={form.name} onInput={set('name')} {...errorProps('name')} aria-describedby={errors.name ? 'new-name-help new-name-error' : 'new-name-help'} />
+          {errorLine('name')}
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-facility">{f.facility}</label>
+          <input id="new-facility" class="field-control" type="text" maxLength={120} value={form.facility} onInput={set('facility')} {...errorProps('facility')} />
+          {errorLine('facility')}
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-email">{f.email}</label>
+          <p class="field-helper" id="new-email-help">{f.emailHelp}</p>
+          <input id="new-email" class="field-control" type="email" autoComplete="off" maxLength={200} value={form.email} onInput={set('email')} {...errorProps('email')} aria-describedby={errors.email ? 'new-email-help new-email-error' : 'new-email-help'} />
+          {errorLine('email')}
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-device">{f.device}</label>
+          <select id="new-device" class="field-control" value={form.device} onChange={set('device')}>
+            {devices.map((d) => (
+              <option key={d} value={d}>{a.words.device[d]}</option>
+            ))}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-urgency">{f.urgency}</label>
+          <select id="new-urgency" class="field-control" value={form.urgency} onChange={set('urgency')}>
+            {urgencies.map((u) => (
+              <option key={u} value={u}>{a.words.urgency[u]}</option>
+            ))}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-question">{f.question}</label>
+          <textarea id="new-question" class="field-control" rows={6} maxLength={2000} value={form.question} onInput={set('question')} {...errorProps('question')} />
+          {errorLine('question')}
+        </div>
+        <div class="button-row">
+          <button type="submit" class="button button-primary" disabled={busy}>{busy ? t.creating : t.create}</button>
+          <button type="button" class="button button-secondary" onClick={onCancel}>{t.newCancel}</button>
+        </div>
+      </form>
     </div>
   );
 }

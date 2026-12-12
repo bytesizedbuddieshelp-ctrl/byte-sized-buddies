@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell, isRealDate, parseLog, sortVisits, validateVisit, visitStats, visitsToCsv, type Visit } from '../src/lib/visitLog';
+import { csvCell, formatMinutes, hoursNumber, isRealDate, readTime, parseLog, sortVisits, validateVisit, visitStats, visitsToCsv, type Visit } from '../src/lib/visitLog';
 import { readTicks, toggleTick, weekStart, writeTicks } from '../src/lib/weekly';
 
 const visit = (over: Partial<Visit>): Visit => ({
@@ -9,6 +9,7 @@ const visit = (over: Partial<Visit>): Visit => ({
   lesson_slug: 'week-01',
   lesson_title: 'Calling a friend',
   learners: 8,
+  minutes: null,
   went_well: '',
   to_change: '',
   next_step: '',
@@ -52,8 +53,55 @@ describe('visit log', () => {
   });
   it('counts visits, learners, places, and the most taught lesson', () => {
     const stats = visitStats([visit({ id: '1' }), visit({ id: '2', facility: 'sample gardens', learners: 4 }), visit({ id: '3', facility: 'Court', lesson_title: 'Photos', learners: null })]);
-    expect(stats).toEqual({ visits: 3, learners: 12, places: 2, mostTaught: { title: 'Calling a friend', count: 2 } });
+    expect(stats).toEqual({ visits: 3, learners: 12, places: 2, minutes: 0, byPlace: [], mostTaught: { title: 'Calling a friend', count: 2 } });
     expect(visitStats([]).mostTaught).toBeNull();
+  });
+  it('adds up time, in all and for each place', () => {
+    const stats = visitStats([
+      visit({ id: '1', minutes: 90 }),
+      visit({ id: '2', facility: ' sample gardens ', minutes: 60 }),
+      visit({ id: '3', facility: 'Court', minutes: 45 }),
+      visit({ id: '4', facility: 'Court', minutes: null }),
+    ]);
+    expect(stats.minutes).toBe(195);
+    expect(stats.byPlace).toEqual([
+      { facility: 'Sample Gardens', minutes: 150, visits: 2 },
+      { facility: 'Court', minutes: 45, visits: 1 },
+    ]);
+  });
+  it('keeps saved time only when it makes sense', () => {
+    expect(parseLog({ visits: [visit({ minutes: 120 })] })[0].minutes).toBe(120);
+    expect(parseLog({ visits: [visit({})] })[0].minutes).toBeNull();
+    expect(parseLog({ visits: [{ ...visit({}), minutes: -5 }] })[0].minutes).toBeNull();
+    expect(parseLog({ visits: [{ ...visit({}), minutes: '60' }] })[0].minutes).toBeNull();
+  });
+});
+
+describe('time spent', () => {
+  it('reads hours and minutes', () => {
+    expect(readTime('2', '30')).toEqual({ minutes: 150, error: null });
+    expect(readTime('', '45')).toEqual({ minutes: 45, error: null });
+    expect(readTime(' 3 ', '')).toEqual({ minutes: 180, error: null });
+    expect(readTime('', '')).toEqual({ minutes: null, error: null });
+  });
+  it('explains time it cannot use', () => {
+    expect(readTime('two', '').error).toBeTruthy();
+    expect(readTime('1.5', '').error).toBeTruthy();
+    expect(readTime('1', '75').error).toBeTruthy();
+    expect(readTime('0', '0').error).toBeTruthy();
+    expect(readTime('25', '').error).toBeTruthy();
+  });
+  it('saves the time with the visit', () => {
+    expect(validateVisit({ date: '2026-03-02', facility: 'X', hours: '1', mins: '15' }).visit?.minutes).toBe(75);
+    expect(validateVisit({ date: '2026-03-02', facility: 'X', mins: '99' }).errors.time).toBeTruthy();
+  });
+  it('writes time in words and as hours', () => {
+    expect(formatMinutes(150)).toBe('2 hours 30 minutes');
+    expect(formatMinutes(60)).toBe('1 hour');
+    expect(formatMinutes(1)).toBe('1 minute');
+    expect(hoursNumber(150)).toBe('2.5');
+    expect(hoursNumber(20)).toBe('0.33');
+    expect(hoursNumber(120)).toBe('2');
   });
 });
 
@@ -71,7 +119,8 @@ describe('csv', () => {
   });
   it('writes a header and one row per visit', () => {
     const csv = visitsToCsv([visit({})]);
-    expect(csv.split('\n')[0]).toBe('Date,Place,Lesson,Learners,What went well,What to change,Next step');
+    expect(csv.split('\n')[0]).toBe('Date,Place,Lesson,Learners,Hours,What went well,What to change,Next step');
+    expect(visitsToCsv([visit({ minutes: 90 })]).split('\n')[1]).toContain(',8,1.5,');
     expect(csv.trim().split('\n')).toHaveLength(2);
   });
 });

@@ -7,7 +7,7 @@ import { Field } from '../forms/Field';
 import { Icon } from '../forms/Icon';
 import { adminCopy as a } from '../../content/adminCopy';
 import { saveBlob } from '../../lib/lessonAdmin';
-import { limits, loadVisits, newVisitId, saveVisits, validateVisit, visitStats, visitsToCsv, MAX_VISITS, type Visit, type VisitErrors, type VisitInput } from '../../lib/visitLog';
+import { formatMinutes, hoursNumber, limits, loadVisits, newVisitId, saveVisits, validateVisit, visitStats, visitsToCsv, MAX_VISITS, type Visit, type VisitErrors, type VisitInput } from '../../lib/visitLog';
 
 const t = a.visits;
 
@@ -30,7 +30,7 @@ const today = () => {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
-const blank = (): VisitInput => ({ date: today(), facility: '', lesson_slug: '', learners: '', went_well: '', to_change: '', next_step: '' });
+const blank = (): VisitInput => ({ date: today(), facility: '', lesson_slug: '', learners: '', hours: '', mins: '', went_well: '', to_change: '', next_step: '' });
 const longDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'long' });
 
 function Visits({ supabase }: { supabase: SupabaseClient }) {
@@ -92,7 +92,7 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
     setEditing(v.id);
     setErrors({});
     setOk('');
-    setForm({ date: v.date, facility: v.facility, lesson_slug: v.lesson_slug ?? '', learners: v.learners === null ? '' : String(v.learners), went_well: v.went_well, to_change: v.to_change, next_step: v.next_step });
+    setForm({ date: v.date, facility: v.facility, lesson_slug: v.lesson_slug ?? '', learners: v.learners === null ? '' : String(v.learners), hours: v.minutes === null ? '' : String(Math.floor(v.minutes / 60)), mins: v.minutes === null ? '' : String(v.minutes % 60), went_well: v.went_well, to_change: v.to_change, next_step: v.next_step });
     document.getElementById('visit-date')?.scrollIntoView({ block: 'center' });
     document.getElementById('visit-date')?.focus();
   }
@@ -172,6 +172,26 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
             </p>
             <input id="visit-learners" class="field-control" type="text" inputMode="numeric" value={form.learners} aria-describedby="visit-learners-help" aria-invalid={errors.learners ? 'true' : undefined} onInput={set('learners')} />
           </div>
+          <fieldset class="field visit-wide visit-time" aria-describedby="visit-time-help">
+            <legend class="field-label">{t.fields.time}</legend>
+            <p class="field-helper" id="visit-time-help">
+              {t.fields.timeHelp}
+            </p>
+            <div class="visit-time-boxes">
+              <div>
+                <label class="field-label" for="visit-hours">
+                  {t.fields.hours}
+                </label>
+                <input id="visit-hours" class="field-control" type="text" inputMode="numeric" maxLength={2} value={form.hours} aria-invalid={errors.time ? 'true' : undefined} onInput={set('hours')} />
+              </div>
+              <div>
+                <label class="field-label" for="visit-mins">
+                  {t.fields.mins}
+                </label>
+                <input id="visit-mins" class="field-control" type="text" inputMode="numeric" maxLength={2} value={form.mins} aria-invalid={errors.time ? 'true' : undefined} onInput={set('mins')} />
+              </div>
+            </div>
+          </fieldset>
           <div class="field visit-wide">
             <label class="field-label" for="visit-well">
               {t.fields.wentWell}
@@ -227,7 +247,25 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
             <li class="stat-tile">
               <strong class="stat-number">{stats.places}</strong> <span class="stat-label">{t.stats.places(stats.places)}</span>
             </li>
+            <li class="stat-tile">
+              <strong class="stat-number">{hoursNumber(stats.minutes)}</strong> <span class="stat-label">{t.stats.hours(hoursNumber(stats.minutes))}</span>
+            </li>
           </ul>
+          <h3>{t.byPlaceHeading}</h3>
+          {stats.byPlace.length === 0 ? (
+            <p>{t.noTimeYet}</p>
+          ) : (
+            <>
+              <p class="caption">{t.byPlaceHelp}</p>
+              <ul class="visit-hours-list">
+                {stats.byPlace.map((p) => (
+                  <li key={p.facility}>
+                    <strong>{p.facility}:</strong> {t.byPlaceRow(formatMinutes(p.minutes), p.visits)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {stats.mostTaught && <p>{t.mostTaught(stats.mostTaught.title, stats.mostTaught.count)}</p>}
           <div class="button-row">
             <button type="button" class="button button-secondary" onClick={exportCsv}>
@@ -250,6 +288,7 @@ function Visits({ supabase }: { supabase: SupabaseClient }) {
                   {longDate(v.date)}
                   {v.lesson_title && ` · ${v.lesson_title}`}
                   {v.learners !== null && ` · ${t.learnersCount(v.learners)}`}
+                  {v.minutes !== null && ` · ${formatMinutes(v.minutes)}`}
                 </p>
                 {v.went_well && (
                   <p>

@@ -9,7 +9,7 @@ import { adminCopy as a, formatWhen } from '../../content/adminCopy';
 import { fileUrl, imageUrlFor, type LessonFiles } from '../../lib/lessons';
 import { saveBlob } from '../../lib/lessonAdmin';
 import { backupEverything } from '../../lib/backup';
-import { loadVisits, visitStats, type Visit } from '../../lib/visitLog';
+import { hoursNumber, loadVisits, visitStats, type Visit } from '../../lib/visitLog';
 import type { SlideDeck } from '../../lib/slides';
 import type { IconName } from '../../lib/icons';
 
@@ -284,6 +284,7 @@ function Dashboard({ supabase }: { supabase: SupabaseClient }) {
             ) : (
               <>
                 <p>{d.visitsSummary(visitStats(visitList).visits, visitStats(visitList).learners)}</p>
+                {visitStats(visitList).minutes > 0 && <p>{d.hoursSummary(hoursNumber(visitStats(visitList).minutes))}</p>}
                 <p class="caption">{d.lastVisit(visitList[0].facility, new Date(`${visitList[0].date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'long' }))}</p>
               </>
             )}

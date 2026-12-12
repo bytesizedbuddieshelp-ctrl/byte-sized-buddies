@@ -25,6 +25,7 @@ const PAGES = [
   '/admin/dashboard',
   '/admin/tickets',
   '/admin/tickets#open',
+  '/admin/tickets#new',
   '/admin/inbox',
   '/admin/inbox#requests',
   '/admin/lessons',
@@ -63,8 +64,8 @@ const data = {
   videos: [],
   settings: [
     { key: 'visit_log', is_public: false, updated_at: ago(10), value: { version: 1, visits: [
-      { id: 'v1', date: '2026-09-28', facility: 'Sample Gardens', lesson_slug: 'week-01-calling-a-friend', lesson_title: 'Calling a friend', learners: 8, went_well: 'Everyone made a call.', to_change: 'Bring a longer cable.', next_step: 'Print two extra handouts.', created_at: ago(200) },
-      { id: 'v2', date: '2026-09-21', facility: 'Sample Court', lesson_slug: null, lesson_title: '', learners: 5, went_well: '', to_change: '', next_step: '', created_at: ago(370) },
+      { id: 'v1', date: '2026-09-28', facility: 'Sample Gardens', lesson_slug: 'week-01-calling-a-friend', lesson_title: 'Calling a friend', learners: 8, minutes: 90, went_well: 'Everyone made a call.', to_change: 'Bring a longer cable.', next_step: 'Print two extra handouts.', created_at: ago(200) },
+      { id: 'v2', date: '2026-09-21', facility: 'Sample Court', lesson_slug: null, lesson_title: '', learners: 5, minutes: 75, went_well: '', to_change: '', next_step: '', created_at: ago(370) },
     ] } },
   ],
 };
@@ -147,6 +148,7 @@ try {
       await page.goto(base + path.replace(/#.*$/, ''), { waitUntil: 'networkidle' }).catch(() => {});
       await page.waitForTimeout(1200);
       // "#open" opens the first item in the list, to show the detail view.
+      if (path.endsWith('#new')) await page.getByRole('button', { name: 'New ticket' }).click().catch(() => {});
       if (path.endsWith('#open')) await page.locator('.admin-row').first().click().catch(() => {});
       if (path.endsWith('#requests')) await page.getByRole('button', { name: /Senior-home requests/ }).click().catch(() => {});
       await page.waitForTimeout(800);

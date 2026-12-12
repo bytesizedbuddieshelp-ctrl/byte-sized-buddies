@@ -1669,6 +1669,32 @@ body.annotate-live .annotate-page {
   }
 }
 
+/* Visit log: hours and minutes side by side, under one legend */
+.visit-time {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.visit-time-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.visit-time-boxes > div {
+  flex: 0 1 160px;
+}
+
+.visit-hours-list {
+  padding-left: var(--space-4);
+}
+
+.visit-hours-list li + li {
+  margin-top: var(--space-2);
+}
+
 /* Weekly routine: the tick list with an "Open" link beside each step */
 .admin-box .tick-list li {
   display: flex;

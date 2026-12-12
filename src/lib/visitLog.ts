@@ -16,14 +16,49 @@ export interface Visit {
   lesson_title: string;
   /** How many learners came. A number only. */
   learners: number | null;
+  /** Time spent volunteering at the place, in minutes. Null when not written down. */
+  minutes: number | null;
   went_well: string;
   to_change: string;
   next_step: string;
   created_at: string;
 }
 
-export type VisitInput = Partial<Record<'date' | 'facility' | 'lesson_slug' | 'lesson_title' | 'learners' | 'went_well' | 'to_change' | 'next_step', string>>;
-export type VisitErrors = Partial<Record<'date' | 'facility' | 'learners' | 'went_well' | 'to_change' | 'next_step', string>>;
+export type VisitInput = Partial<Record<'date' | 'facility' | 'lesson_slug' | 'lesson_title' | 'learners' | 'hours' | 'mins' | 'went_well' | 'to_change' | 'next_step', string>>;
+export type VisitErrors = Partial<Record<'date' | 'facility' | 'learners' | 'time' | 'went_well' | 'to_change' | 'next_step', string>>;
+
+/** The most time one visit can hold: a whole day. */
+export const MAX_MINUTES = 24 * 60;
+
+/** Reads the hours and minutes boxes. Both empty means "not written down". */
+export function readTime(hoursText: string, minsText: string): { minutes: number | null; error: string | null } {
+  const h = hoursText.trim();
+  const m = minsText.trim();
+  if (!h && !m) return { minutes: null, error: null };
+  if ((h && !/^\d{1,2}$/.test(h)) || (m && !/^\d{1,2}$/.test(m))) return { minutes: null, error: 'Please write whole numbers for the time, like 2 hours and 30 minutes.' };
+  const hours = h ? Number(h) : 0;
+  const mins = m ? Number(m) : 0;
+  if (mins > 59) return { minutes: null, error: 'Minutes go from 0 to 59. For 90 minutes, write 1 hour and 30 minutes.' };
+  const total = hours * 60 + mins;
+  if (total === 0) return { minutes: null, error: 'Please write how long you stayed, or leave both time boxes empty.' };
+  if (total > MAX_MINUTES) return { minutes: null, error: 'One visit can be up to 24 hours.' };
+  return { minutes: total, error: null };
+}
+
+/** 150 becomes "2 hours 30 minutes". */
+export function formatMinutes(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const parts: string[] = [];
+  if (h) parts.push(`${h} ${h === 1 ? 'hour' : 'hours'}`);
+  if (m || !h) parts.push(`${m} ${m === 1 ? 'minute' : 'minutes'}`);
+  return parts.join(' ');
+}
+
+/** 150 becomes "2.5". Rounded to two places, with no trailing zeros. For totals and spreadsheets. */
+export function hoursNumber(total: number): string {
+  return String(Math.round((total / 60) * 100) / 100);
+}
 
 export const limits = { facility: 120, note: 1000 };
 
@@ -55,6 +90,8 @@ export function validateVisit(input: VisitInput): { errors: VisitErrors; visit: 
     if (!/^\d{1,3}$/.test(learnersText) || !Number.isInteger(n)) errors.learners = 'Please write a whole number, like 8.';
     else learners = n;
   }
+  const time = readTime(input.hours ?? '', input.mins ?? '');
+  if (time.error) errors.time = time.error;
   for (const key of ['went_well', 'to_change', 'next_step'] as const) {
     if (notes[key].length > limits.note) errors[key] = `Please keep this under ${limits.note} letters.`;
   }
@@ -67,6 +104,7 @@ export function validateVisit(input: VisitInput): { errors: VisitErrors; visit: 
       lesson_slug: input.lesson_slug || null,
       lesson_title: (input.lesson_title ?? '').trim().slice(0, 120),
       learners,
+      minutes: time.minutes,
       ...notes,
     },
   };
@@ -94,6 +132,7 @@ export function parseLog(value: unknown): Visit[] {
         lesson_slug: typeof r.lesson_slug === 'string' ? r.lesson_slug : null,
         lesson_title: text(r.lesson_title),
         learners: typeof r.learners === 'number' && Number.isFinite(r.learners) ? r.learners : null,
+        minutes: typeof r.minutes === 'number' && Number.isInteger(r.minutes) && r.minutes > 0 && r.minutes <= MAX_MINUTES ? r.minutes : null,
         went_well: text(r.went_well),
         to_change: text(r.to_change),
         next_step: text(r.next_step),
@@ -107,17 +146,32 @@ export interface VisitStats {
   visits: number;
   learners: number;
   places: number;
+  /** All the time logged, in minutes. */
+  minutes: number;
+  /** Time at each place, most time first. Only places with time logged. */
+  byPlace: { facility: string; minutes: number; visits: number }[];
   mostTaught: { title: string; count: number } | null;
 }
 
 export function visitStats(visits: Visit[]): VisitStats {
   const lessons = new Map<string, number>();
   for (const v of visits) if (v.lesson_title) lessons.set(v.lesson_title, (lessons.get(v.lesson_title) ?? 0) + 1);
+  const places = new Map<string, { facility: string; minutes: number; visits: number }>();
+  for (const v of visits) {
+    if (v.minutes === null) continue;
+    const key = v.facility.trim().toLowerCase();
+    const entry = places.get(key) ?? { facility: v.facility.trim(), minutes: 0, visits: 0 };
+    entry.minutes += v.minutes;
+    entry.visits += 1;
+    places.set(key, entry);
+  }
   const top = [...lessons.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   return {
     visits: visits.length,
     learners: visits.reduce((sum, v) => sum + (v.learners ?? 0), 0),
     places: new Set(visits.map((v) => v.facility.trim().toLowerCase())).size,
+    minutes: visits.reduce((sum, v) => sum + (v.minutes ?? 0), 0),
+    byPlace: [...places.values()].sort((a, b) => b.minutes - a.minutes || a.facility.localeCompare(b.facility)),
     mostTaught: top ? { title: top[0], count: top[1] } : null,
   };
 }
@@ -130,8 +184,8 @@ export function csvCell(value: string | number | null): string {
 }
 
 export function visitsToCsv(visits: Visit[]): string {
-  const head = ['Date', 'Place', 'Lesson', 'Learners', 'What went well', 'What to change', 'Next step'];
-  const rows = sortVisits(visits).map((v) => [v.date, v.facility, v.lesson_title, v.learners, v.went_well, v.to_change, v.next_step].map(csvCell).join(','));
+  const head = ['Date', 'Place', 'Lesson', 'Learners', 'Hours', 'What went well', 'What to change', 'Next step'];
+  const rows = sortVisits(visits).map((v) => [v.date, v.facility, v.lesson_title, v.learners, v.minutes === null ? null : hoursNumber(v.minutes), v.went_well, v.to_change, v.next_step].map(csvCell).join(','));
   return [head.join(','), ...rows].join('\n') + '\n';
 }
 
